@@ -1,11 +1,16 @@
-// Package arena allocates many small pointer-free values that live for one
-// request, frame or batch and are freed together by one Reset.
+// Package arena allocates many small values that live for one request, frame
+// or batch and are freed together by one Reset.
 //
-// Arena memory is not scanned by the garbage collector, so the typed calls
-// refuse element types that contain pointers, including string and slices.
-// Ordinary Go values may point into an arena: strings from String and slices
-// from Clone can be stored in normal structs, and stay valid until Reset.
+// Arena holds differently typed, pointer-free values in []byte chunks that the
+// garbage collector does not scan; its typed calls refuse element types that
+// contain pointers. Ordinary Go values may point into an Arena: strings from
+// String and slices from Clone can be stored in normal structs, and stay valid
+// until Reset.
 //
-// An Arena is not safe for concurrent use; a Pool hands out one arena per
-// goroutine or request.
+// Slab[T] is a typed chunked arena for a single type T that may contain Go
+// pointers (such as AST nodes). Its chunks are []T slices scanned by the GC
+// and cleared by Reset.
+//
+// Neither Arena nor Slab is safe for concurrent use; Pool hands out one Arena
+// per goroutine or request.
 package arena

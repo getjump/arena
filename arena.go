@@ -156,23 +156,29 @@ func Clone[T any](a *Arena, s []T) []T {
 	return out
 }
 
-// Append appends vs to s like the built-in append, growing in place when s
-// ends at the top of a and otherwise copying into a. It panics if T contains
-// pointers.
-func Append[T any](a *Arena, s []T, vs ...T) []T {
+// Grow increases s's capacity, if necessary, to guarantee space for another n
+// elements in a, growing in place when s ends at the top of a. It panics if T
+// contains pointers or n is negative.
+func Grow[T any](a *Arena, s []T, n int) []T {
+	if n < 0 {
+		panic("arena: Grow: negative count")
+	}
+	var e any = (*T)(nil)
+	k := (*[2]unsafe.Pointer)(unsafe.Pointer(&e))[0]
+	if (k == a.seen[0] || k == a.seen[1] || k == a.seen[2] || k == a.seen[3]) && n <= cap(s)-len(s) {
+		return s
+	}
+	return growSlow(a, s, n)
+}
+
+func growSlow[T any](a *Arena, s []T, n int) []T {
 	check[T](a)
-	if len(vs) == 0 {
+	if n <= cap(s)-len(s) {
 		return s
 	}
-	n := len(s)
-	need := n + len(vs)
-	if need < n {
-		panic("arena: Append: len overflow")
-	}
-	if need <= cap(s) {
-		s = s[:need]
-		copy(s[n:], vs)
-		return s
+	need := len(s) + n
+	if need < len(s) {
+		panic("arena: Grow: len overflow")
 	}
 	var z T
 	size := unsafe.Sizeof(z)
@@ -185,16 +191,40 @@ func Append[T any](a *Arena, s []T, vs ...T) []T {
 			if extra <= a.limit-a.off {
 				clear(unsafe.Slice((*byte)(unsafe.Add(a.base, a.off)), extra))
 				a.off += extra
-				s = unsafe.Slice(unsafe.SliceData(s), newCap)[:need]
-				copy(s[n:], vs)
-				return s
+				return unsafe.Slice(unsafe.SliceData(s), newCap)[:len(s)]
 			}
 		}
 	}
-	out := MakeSlice[T](a, need, newCap)
+	out := MakeSlice[T](a, len(s), newCap)
 	copy(out, s)
-	copy(out[n:], vs)
 	return out
+}
+
+// Append appends vs to s like the built-in append, growing in place when s
+// ends at the top of a and otherwise copying into a. It panics if T contains
+// pointers.
+func Append[T any](a *Arena, s []T, vs ...T) []T {
+	var e any = (*T)(nil)
+	k := (*[2]unsafe.Pointer)(unsafe.Pointer(&e))[0]
+	if (k == a.seen[0] || k == a.seen[1] || k == a.seen[2] || k == a.seen[3]) && len(vs) <= cap(s)-len(s) {
+		n := len(s)
+		s = s[:n+len(vs)]
+		copy(s[n:], vs)
+		return s
+	}
+	return appendSlow(a, s, vs)
+}
+
+func appendSlow[T any](a *Arena, s []T, vs []T) []T {
+	if len(vs) == 0 {
+		check[T](a)
+		return s
+	}
+	s = growSlow(a, s, len(vs))
+	n := len(s)
+	s = s[:n+len(vs)]
+	copy(s[n:], vs)
+	return s
 }
 
 // String returns a copy of s in a.

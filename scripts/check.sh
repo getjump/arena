@@ -25,12 +25,15 @@ for t in linux/arm64 linux/386 linux/arm windows/amd64 windows/386 freebsd/amd64
 	GOOS=${t%/*} GOARCH=${t#*/} go vet ./...
 done
 
+step allocvet
+(cd cmd/allocvet && go test -count=1 ./...)
+
 step fuzz
 fuzztime=${FUZZTIME:-10s}
 for pkg in $(go list -f '{{if .TestGoFiles}}{{.ImportPath}}{{end}}' ./...); do
-	if go test -list '^FuzzModel$' "$pkg" | grep -q '^FuzzModel$'; then
-		go test -run '^$' -fuzz '^FuzzModel$' -fuzztime "$fuzztime" "$pkg"
-	fi
+	for fn in $(go test -list '^Fuzz.*Model$' "$pkg" | grep '^Fuzz'); do
+		go test -run '^$' -fuzz "^${fn}\$" -fuzztime "$fuzztime" "$pkg"
+	done
 done
 
 echo ok

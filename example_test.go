@@ -54,3 +54,21 @@ func Example_records() {
 	fmt.Println(recs)
 	// Output: [{0 ann [0 7]} {1 bob [1 7]}]
 }
+
+func ExampleSlab() {
+	type node struct {
+		Name string
+		Next *node
+	}
+	var s arena.Slab[node]
+	defer s.Free()
+
+	a := s.Alloc()
+	a.Name = "head"
+	b := s.Alloc()
+	b.Name = "tail"
+	a.Next = b
+	fmt.Println(a.Name, a.Next.Name)
+	s.Reset()
+	// Output: head tail
+}

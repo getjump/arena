@@ -80,6 +80,31 @@ func BenchmarkAppend(b *testing.B) {
 			a.Reset()
 		}
 	})
+	b.Run("slab", func(b *testing.B) {
+		s := NewSlab[int64](2048)
+		b.ReportAllocs()
+		for i := 0; i < b.N; i += 1000 {
+			var xs []int64
+			for j := range 1000 {
+				xs = s.Append(xs, int64(j))
+			}
+			sliceSink = xs
+			s.Reset()
+		}
+	})
+}
+
+func BenchmarkSlabAlloc(b *testing.B) {
+	s := NewSlab[ptrNode](1024)
+	defer s.Free()
+	b.ReportAllocs()
+	for i := 0; i < b.N; i += perBatch {
+		for range perBatch {
+			n := s.Alloc()
+			n.Name = "node"
+		}
+		s.Reset()
+	}
 }
 
 func BenchmarkArenaAllocSixTypes(b *testing.B) {

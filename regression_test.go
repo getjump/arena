@@ -29,6 +29,35 @@ func TestEmptyInputsStillCheckType(t *testing.T) {
 	defer a.Free()
 	mustPanic(t, "Clone nil", func() { Clone[string](a, nil) })
 	mustPanic(t, "Append nothing", func() { Append[*int](a, nil) })
+	mustPanic(t, "Append with cap", func() { Append[*int](a, make([]*int, 0, 4), nil) })
+	mustPanic(t, "Grow zero", func() { Grow[*int](a, nil, 0) })
+	mustPanic(t, "Grow with cap", func() { Grow[*int](a, make([]*int, 0, 4), 1) })
+}
+
+func TestGrowInPlaceAndCopy(t *testing.T) {
+	forEach(t, func(t *testing.T, a *Arena) {
+		s := MakeSlice[int64](a, 0, 4)
+		s = Append(a, s, 1, 2, 3, 4)
+		first := &s[0]
+		s = Grow(a, s, 10)
+		if cap(s) < 14 || len(s) != 4 {
+			t.Fatalf("len=%d cap=%d", len(s), cap(s))
+		}
+		if &s[0] != first {
+			t.Fatal("expected Grow to extend in place at arena top")
+		}
+		for _, v := range s[len(s):cap(s)] {
+			if v != 0 {
+				t.Fatal("Grow exposed dirty capacity")
+			}
+		}
+		_ = Alloc[int64](a)
+		s2 := Grow(a, s, cap(s))
+		if &s2[0] == first || len(s2) != 4 || s2[3] != 4 {
+			t.Fatal("expected Grow after another allocation to copy")
+		}
+		mustPanic(t, "Grow negative", func() { Grow(a, s2, -1) })
+	})
 }
 
 func TestStringFromBytes(t *testing.T) {

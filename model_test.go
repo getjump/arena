@@ -51,7 +51,7 @@ func runModel(t *testing.T, name string, a *Arena, ops []byte) {
 		}
 	}
 	for step := 0; len(ops) > 0; step++ {
-		op, arg := next()%9, int(next())
+		op, arg := next()%10, int(next())
 		sl := &slots[arg%len(slots)]
 		switch op {
 		case 0:
@@ -106,6 +106,20 @@ func runModel(t *testing.T, name string, a *Arena, ops []byte) {
 				t.Fatalf("%s step %d: Alloc returned dirty memory", name, step)
 			}
 			*v = [3]int64{-1, -1, -1}
+		case 9:
+			n := arg % 40
+			oldCap := cap(sl.got)
+			sl.got = Grow(a, sl.got, n)
+			if cap(sl.got)-len(sl.got) < n {
+				t.Fatalf("%s step %d: Grow cap %d len %d < %d", name, step, cap(sl.got), len(sl.got), n)
+			}
+			if cap(sl.got) > oldCap {
+				for _, v := range sl.got[oldCap:cap(sl.got)] {
+					if v != 0 {
+						t.Fatalf("%s step %d: Grow exposed dirty capacity", name, step)
+					}
+				}
+			}
 		}
 		verify(step)
 	}
