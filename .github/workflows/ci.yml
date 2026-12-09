@@ -1,0 +1,61 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        go: ['1.23.x', 'stable']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ matrix.go }}
+      - run: go vet ./...
+      - run: go test -count=1 -race ./...
+      - run: go test -count=1 -gcflags=all=-d=checkptr=2 ./...
+      - run: GODEBUG=gccheckmark=1 go test -count=1 ./...
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: gofmt
+        run: test -z "$(gofmt -l .)"
+      - name: cross vet
+        run: |
+          for t in linux/arm64 linux/386 linux/arm windows/amd64 windows/386 freebsd/amd64 js/wasm wasip1/wasm; do
+            GOOS=${t%/*} GOARCH=${t#*/} go vet ./...
+          done
+      - uses: golangci/golangci-lint-action@v8
+        with:
+          version: latest
+      - run: go run honnef.co/go/tools/cmd/staticcheck@latest ./...
+
+  fuzz:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: fuzz every model for 20s
+        run: |
+          for pkg in $(go list -f '{{if .TestGoFiles}}{{.ImportPath}}{{end}}' ./...); do
+            if go test -list '^FuzzModel$' "$pkg" | grep -q '^FuzzModel$'; then
+              go test -run '^$' -fuzz '^FuzzModel$' -fuzztime 20s "$pkg"
+            fi
+          done
